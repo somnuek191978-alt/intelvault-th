@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 import { renderNetworkGraphToDataUrl } from '../lib/networkExport';
 import type { NetworkEdge, NetworkNode, NodeType } from '../types';
 import { NODE_TYPE_LABELS } from '../types';
@@ -92,7 +93,7 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
     const finalPos = localCoords[id];
     setDraggingId(null);
     if (finalPos) {
-      await fetch(`/api/network/nodes/${id}`, {
+      await apiFetch(`/api/network/nodes/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(finalPos),
@@ -104,7 +105,7 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
   const handleAddNode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newLabel.trim()) return;
-    const res = await fetch('/api/network/nodes', {
+    const res = await apiFetch('/api/network/nodes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -126,7 +127,7 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
   const handleAddEdge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sourceId || !targetId || sourceId === targetId) return;
-    const res = await fetch('/api/network/edges', {
+    const res = await apiFetch('/api/network/edges', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -144,13 +145,13 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
   };
 
   const handleDeleteNode = async (id: string) => {
-    await fetch(`/api/network/nodes/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/network/nodes/${id}`, { method: 'DELETE' });
     setSelectedNodeId(null);
     await onRefreshVault();
   };
 
   const handleDeleteEdge = async (id: string) => {
-    await fetch(`/api/network/edges/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/network/edges/${id}`, { method: 'DELETE' });
     await onRefreshVault();
   };
 
@@ -158,7 +159,7 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
     setAiBusy(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai/link-network', { method: 'POST' });
+      const res = await apiFetch('/api/ai/link-network', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
         setNotice(data.error || 'ไม่สามารถวิเคราะห์เครือข่ายด้วย AI ได้');
@@ -177,7 +178,7 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
     for (const sn of aiResult.suggestedNodes) {
       const exists = nodes.some((n) => n.label.toLowerCase() === sn.label.toLowerCase());
       if (!exists) {
-        await fetch('/api/network/nodes', {
+        await apiFetch('/api/network/nodes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -192,14 +193,14 @@ export function NetworkGraphView({ nodes, edges, onRefreshVault }: NetworkGraphV
     }
     await onRefreshVault();
     // Re-fetch nodes snapshot for matching edge labels
-    const latestRes = await fetch('/api/vault');
+    const latestRes = await apiFetch('/api/vault');
     if (latestRes.ok) {
       const latest = (await latestRes.json()) as { nodes: NetworkNode[] };
       for (const se of aiResult.suggestedEdges) {
         const s = latest.nodes.find((n) => n.label.includes(se.sourceLabel) || se.sourceLabel.includes(n.label));
         const t = latest.nodes.find((n) => n.label.includes(se.targetLabel) || se.targetLabel.includes(n.label));
         if (s && t && s.id !== t.id) {
-          await fetch('/api/network/edges', {
+          await apiFetch('/api/network/edges', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

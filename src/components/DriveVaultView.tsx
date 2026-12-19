@@ -8,6 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { saveAs } from 'file-saver';
+import { apiFetch } from '../lib/apiClient';
 import { formatBytes, formatThaiDateTime } from '../lib/formatUtils';
 import type { VaultData } from '../types';
 
@@ -87,7 +88,7 @@ export function DriveVaultView({ vault, onVaultImported }: DriveVaultViewProps) 
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const res = await fetch('/api/vault/import?mode=merge', {
+      const res = await apiFetch('/api/vault/import?mode=merge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed),
@@ -115,9 +116,9 @@ export function DriveVaultView({ vault, onVaultImported }: DriveVaultViewProps) 
     setSyncing(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/drive/sync', {
+      const res = await apiFetch('/api/drive/sync', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${oauthToken.trim()}` },
+        headers: { 'X-Drive-Access-Token': `Bearer ${oauthToken.trim()}` },
       });
       const data = await res.json();
       if (!res.ok) {

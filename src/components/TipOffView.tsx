@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Car,
   Check,
@@ -36,8 +36,22 @@ import {
 import { GoogleMapCanvas } from './GoogleMapCanvas';
 
 interface TipOffViewProps {
+  turnstileSiteKey?: string;
   onTipCreated: (record: CaseRecord) => void;
   onShareLine: (record: CaseRecord) => void;
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        el: HTMLElement,
+        opts: { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void }
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId: string) => void;
+    };
+  }
 }
 
 interface TrackedSummary {
@@ -56,8 +70,53 @@ interface TrackedSummary {
   followUps: Array<{ id: string; sender: 'informant' | 'investigator'; message: string; createdAt: string }>;
 }
 
-export function TipOffView({ onTipCreated, onShareLine }: TipOffViewProps) {
+export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipOffViewProps) {
   const [subTab, setSubTab] = useState<'submit' | 'track'>('submit');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || subTab !== 'submit' || !turnstileRef.current) return;
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !turnstileRef.current || !window.turnstile) return;
+      if (turnstileWidgetId.current) return;
+      turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: turnstileSiteKey,
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      const existing = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
+      if (existing) {
+        existing.addEventListener('load', renderWidget, { once: true });
+      } else {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.onload = renderWidget;
+        document.head.appendChild(s);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetId.current && window.turnstile) {
+        try {
+          window.turnstile.remove(turnstileWidgetId.current);
+        } catch {
+          // Ignore cleanup errors
+        }
+        turnstileWidgetId.current = null;
+      }
+    };
+  }, [turnstileSiteKey, subTab]);
 
   // Form states
   const [title, setTitle] = useState('');
@@ -213,6 +272,7 @@ export function TipOffView({ onTipCreated, onShareLine }: TipOffViewProps) {
               }
             : null,
           attachments,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
       const data = await res.json();
@@ -227,6 +287,10 @@ export function TipOffView({ onTipCreated, onShareLine }: TipOffViewProps) {
       setSuspects([]);
       setVehicles([]);
       setAttachments([]);
+      setTurnstileToken('');
+      if (turnstileWidgetId.current && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetId.current);
+      }
     } catch {
       setErrorMsg('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
     } finally {
@@ -790,6 +854,12 @@ export function TipOffView({ onTipCreated, onShareLine }: TipOffViewProps) {
                   </div>
                 )}
               </div>
+
+              {turnstileSiteKey ? (
+                <div className="border-t border-[#E2E8F0] pt-4">
+                  <div ref={turnstileRef} />
+                </div>
+              ) : null}
 
               {errorMsg && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#B91C1C]">

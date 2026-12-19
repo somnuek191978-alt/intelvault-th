@@ -1,3 +1,5 @@
+import { apiFetch } from './apiClient';
+
 /**
  * Re-encodes uploaded image files through an offscreen canvas to strip EXIF,
  * camera serials, and embedded GPS metadata before storing in the vault.
@@ -47,7 +49,7 @@ export async function stripMetadataAndCompress(
 }
 
 /**
- * Fetches an image URL (same-origin asset or data URL) and returns raw bytes
+ * Fetches an image URL (same-origin asset, protected R2 proxy, or data URL) and returns raw bytes
  * and inferred dimensions for embedding inside Word (.docx) documents.
  */
 export async function loadImageBytesForDocx(
@@ -56,7 +58,7 @@ export async function loadImageBytesForDocx(
   try {
     let dataUrl = url;
     if (!url.startsWith('data:')) {
-      const res = await fetch(url);
+      const res = url.startsWith('/api/evidence/') ? await apiFetch(url) : await fetch(url);
       if (!res.ok) return null;
       const blob = await res.blob();
       dataUrl = await new Promise<string>((resolve, reject) => {

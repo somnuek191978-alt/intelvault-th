@@ -13,9 +13,11 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 import { formatBytes, formatThaiDateTime } from '../lib/formatUtils';
 import { stripMetadataAndCompress } from '../lib/imageUtils';
 import { buildGoogleMapsUrl } from '../lib/lineUtils';
+import { SecureEvidenceImage } from './SecureEvidenceImage';
 import type {
   CaseRecord,
   CaseStatus,
@@ -118,7 +120,7 @@ export function CasesView({
     setAnalyzingId(record.id);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai/analyze', {
+      const res = await apiFetch('/api/ai/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ caseId: record.id }),
@@ -149,7 +151,7 @@ export function CasesView({
     successText?: string
   ) => {
     try {
-      const res = await fetch(`/api/cases/${record.id}`, {
+      const res = await apiFetch(`/api/cases/${record.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -248,7 +250,7 @@ export function CasesView({
     if (!file) return;
     try {
       const cleaned = await stripMetadataAndCompress(file);
-      const res = await fetch(`/api/cases/${record.id}/attachments`, {
+      const res = await apiFetch(`/api/cases/${record.id}/attachments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -279,7 +281,7 @@ export function CasesView({
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return;
     try {
-      const res = await fetch(`/api/cases/${confirmDelete.id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/cases/${confirmDelete.id}`, { method: 'DELETE' });
       if (res.ok) {
         onCaseDeleted(confirmDelete.id);
         setNotice({ type: 'ok', text: `ลบแฟ้มคดี ${confirmDelete.caseCode} เรียบร้อยแล้ว` });
@@ -948,10 +950,9 @@ export function CasesView({
                         key={att.id}
                         className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]"
                       >
-                        <img
+                        <SecureEvidenceImage
                           src={att.url}
                           alt={att.caption}
-                          referrerPolicy="no-referrer"
                           className="aspect-[4/3] w-full object-cover"
                         />
                         <figcaption className="p-3 text-xs">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Menu, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Lock, LogOut, Menu, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AdminAuthGate } from './components/AdminAuthGate';
 import { CasesView } from './components/CasesView';
 import { DriveVaultView } from './components/DriveVaultView';
 import { LineDispatchModal } from './components/LineDispatchModal';
@@ -12,6 +13,7 @@ import { ReportsView } from './components/ReportsView';
 import { Sidebar } from './components/Sidebar';
 import type { NavTab } from './components/Sidebar';
 import { TipOffView } from './components/TipOffView';
+import { apiFetch, setAdminToken } from './lib/apiClient';
 import { buildCaseLineMessage } from './lib/lineUtils';
 import type {
   CaseRecord,
@@ -31,11 +33,32 @@ const TAB_TITLES: Record<NavTab, string> = {
   drive: 'ฐานข้อมูล Google Drive',
 };
 
+interface SessionInfo {
+  authenticated: boolean;
+  role: 'admin' | 'public';
+  email: string | null;
+  via: 'password' | 'cf_access' | null;
+  needsSetup: boolean;
+  adminEmailHint: string;
+  turnstileSiteKey: string;
+  cfAccessConfigured: boolean;
+}
+
+function isAdminPath() {
+  return window.location.pathname.startsWith('/admin');
+}
+
 export default function App() {
+  const [routeMode, setRouteMode] = useState<'public' | 'admin'>(() =>
+    isAdminPath() ? 'admin' : 'public'
+  );
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [vault, setVault] = useState<VaultData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [reportInitialCaseId, setReportInitialCaseId] = useState<string | null>(null);
@@ -48,10 +71,49 @@ export default function App() {
     window.setTimeout(() => setToast(null), 3200);
   };
 
+  const navigateRoute = (next: 'public' | 'admin') => {
+    const targetPath = next === 'admin' ? '/admin' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setRouteMode(next);
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRouteMode(isAdminPath() ? 'admin' : 'public');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const fetchSession = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/auth/session');
+      if (res.ok) {
+        const data = (await res.json()) as SessionInfo;
+        setSession(data);
+        return data;
+      }
+    } catch {
+      // Default to public unauthenticated view
+    } finally {
+      setSessionLoading(false);
+    }
+    return null;
+  }, []);
+
   const fetchVault = useCallback(async () => {
+    setLoading(true);
     try {
       setLoadError(null);
-      const res = await fetch('/api/vault');
+      const res = await apiFetch('/api/vault');
+      if (res.status === 401) {
+        setAdminToken(null);
+        setSession((prev) => (prev ? { ...prev, authenticated: false, role: 'public' } : prev));
+        setVault(null);
+        return;
+      }
       if (!res.ok) throw new Error('ไม่สามารถโหลดฐานข้อมูลได้');
       const data = (await res.json()) as VaultData;
       setVault(data);
@@ -63,8 +125,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void fetchVault();
-  }, [fetchVault]);
+    void fetchSession();
+  }, [fetchSession]);
+
+  useEffect(() => {
+    if (routeMode === 'admin' && session?.authenticated) {
+      void fetchVault();
+    }
+  }, [routeMode, session?.authenticated, fetchVault]);
 
   useEffect(() => {
     const handler = () => setMapsQuotaExceeded(true);
@@ -73,9 +141,7 @@ export default function App() {
   }, []);
 
   const handleTipCreated = (record: CaseRecord) => {
-    setVault((prev) =>
-      prev ? { ...prev, cases: [record, ...prev.cases] } : prev
-    );
+    setVault((prev) => (prev ? { ...prev, cases: [record, ...prev.cases] } : prev));
   };
 
   const handleCaseUpdated = (updated: CaseRecord) => {
@@ -107,9 +173,7 @@ export default function App() {
   };
 
   const handleLineDispatched = (log: LineDispatchLog) => {
-    setVault((prev) =>
-      prev ? { ...prev, lineLogs: [log, ...prev.lineLogs] } : prev
-    );
+    setVault((prev) => (prev ? { ...prev, lineLogs: [log, ...prev.lineLogs] } : prev));
   };
 
   const handleShareCaseLine = (record: CaseRecord) => {
@@ -123,7 +187,7 @@ export default function App() {
 
   const handleAddEntityToNetwork = async (entity: ExtractedEntity, caseId: string) => {
     try {
-      const res = await fetch('/api/network/nodes', {
+      const res = await apiFetch('/api/network/nodes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -144,6 +208,110 @@ export default function App() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network error on logout
+    }
+    setAdminToken(null);
+    setVault(null);
+    await fetchSession();
+    navigateRoute('public');
+  };
+
+  // ========== PUBLIC ROLE (NO LOGIN REQUIRED) ==========
+  if (routeMode === 'public') {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+        <MapsQuotaBanner
+          visible={mapsQuotaExceeded}
+          onDismiss={() => setMapsQuotaExceeded(false)}
+        />
+
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 md:px-8">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1E3A8A] text-white">
+              <ShieldAlert className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold leading-tight text-[#0F172A] truncate">
+                IntelVault TH
+              </p>
+              <p className="text-[11px] leading-tight text-[#64748B] truncate">
+                ระบบรับแจ้งเบาะแสลับนิรนาม · ยาเสพติดและโจรกรรมทรัพย์สิน
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigateRoute('admin')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#334155] transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+          >
+            <Lock className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            ผู้ดูแลระบบ (Admin)
+          </button>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8 md:py-8">
+          <TipOffView
+            turnstileSiteKey={session?.turnstileSiteKey}
+            onTipCreated={handleTipCreated}
+            onShareLine={handleShareCaseLine}
+          />
+        </main>
+
+        <footer className="no-print border-t border-[#E2E8F0] bg-white px-4 py-4 text-center text-[11px] text-[#64748B]">
+          ช่องทางแจ้งเบาะแสไม่บังคับเข้าสู่ระบบ ไม่บันทึก IP Address และล้างข้อมูล EXIF ของภาพถ่ายก่อนจัดเก็บ
+        </footer>
+
+        {linePayload && (
+          <LineDispatchModal
+            key={`${linePayload.caseCode}-${linePayload.title}`}
+            payload={linePayload}
+            lineConfigured={false}
+            onClose={() => setLinePayload(null)}
+            onDispatched={() => undefined}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // ========== ADMIN ROLE (PROTECTED) ==========
+  if (sessionLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-xs text-[#64748B]">
+        กำลังตรวจสอบสิทธิ์ผู้ดูแลระบบ...
+      </div>
+    );
+  }
+
+  if (!session?.authenticated) {
+    return (
+      <AdminAuthGate
+        needsSetup={Boolean(session?.needsSetup)}
+        adminEmailHint={session?.adminEmailHint}
+        cfAccessConfigured={session?.cfAccessConfigured}
+        onAuthenticated={async (email) => {
+          setSession((prev) => ({
+            authenticated: true,
+            role: 'admin',
+            email,
+            via: 'password',
+            needsSetup: false,
+            adminEmailHint: prev?.adminEmailHint || '',
+            turnstileSiteKey: prev?.turnstileSiteKey || '',
+            cfAccessConfigured: Boolean(prev?.cfAccessConfigured),
+          }));
+          setActiveTab('overview');
+        }}
+        onBackToPublic={() => navigateRoute('public')}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <MapsQuotaBanner
@@ -162,7 +330,6 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Single-row top header bar */}
           <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 md:px-8">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -174,7 +341,7 @@ export default function App() {
                 <Menu className="h-5 w-5" />
               </button>
               <div className="flex items-center gap-2 text-sm truncate">
-                <span className="hidden text-[#64748B] sm:inline">IntelVault TH</span>
+                <span className="hidden text-[#64748B] sm:inline">IntelVault TH (Admin)</span>
                 <span className="hidden text-[#CBD5E1] sm:inline" aria-hidden="true">
                   /
                 </span>
@@ -184,7 +351,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void fetchVault()}
@@ -196,16 +363,24 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('tipoff')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#172554] whitespace-nowrap shrink-0"
+                onClick={() => navigateRoute('public')}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#172554] whitespace-nowrap shrink-0"
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                แจ้งเบาะแสลับ
+                หน้าแจ้งเบาะแส
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#334155] hover:bg-slate-50 whitespace-nowrap shrink-0"
+                title="ออกจากระบบ Admin"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">ออกจากระบบ</span>
               </button>
             </div>
           </header>
 
-          {/* Main Workspace Canvas */}
           <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 md:px-8 md:py-8">
             {loading ? (
               <div className="space-y-6">
@@ -246,6 +421,7 @@ export default function App() {
 
                 {activeTab === 'tipoff' && (
                   <TipOffView
+                    turnstileSiteKey={session.turnstileSiteKey}
                     onTipCreated={handleTipCreated}
                     onShareLine={handleShareCaseLine}
                   />
@@ -312,7 +488,6 @@ export default function App() {
         </div>
       </div>
 
-      {/* Keyed modal ensures editable message resets cleanly per payload */}
       {linePayload && (
         <LineDispatchModal
           key={`${linePayload.caseCode}-${linePayload.title}`}

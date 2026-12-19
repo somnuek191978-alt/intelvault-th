@@ -7,10 +7,12 @@ import {
   Save,
   Share2,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 import { exportReportToDocx } from '../lib/exportDocx';
 import { formatThaiDateTime } from '../lib/formatUtils';
 import { buildGoogleMapsUrl } from '../lib/lineUtils';
 import { renderNetworkGraphToDataUrl } from '../lib/networkExport';
+import { SecureEvidenceImage } from './SecureEvidenceImage';
 import type {
   CaseRecord,
   InvestigationReport,
@@ -96,7 +98,7 @@ export function ReportsView({
     setAiBusy(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai/generate-report', {
+      const res = await apiFetch('/api/ai/generate-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ caseIds: selectedCaseIds }),
@@ -133,7 +135,7 @@ export function ReportsView({
     setSaving(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/reports', {
+      const res = await apiFetch('/api/reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...draft, caseIds: selectedCaseIds }),
@@ -608,10 +610,9 @@ export function ReportsView({
                             key={att.id}
                             className="overflow-hidden rounded border border-[#CBD5E1]"
                           >
-                            <img
+                            <SecureEvidenceImage
                               src={att.url}
                               alt={att.caption}
-                              referrerPolicy="no-referrer"
                               className="aspect-[4/3] w-full object-cover"
                             />
                             <figcaption className="bg-[#F8FAFC] px-2.5 py-1.5 text-[10px] text-[#475569]">

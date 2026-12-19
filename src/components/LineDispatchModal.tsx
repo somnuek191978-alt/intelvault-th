@@ -8,6 +8,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 import { buildGoogleMapsUrl, buildLineShareUrl } from '../lib/lineUtils';
 import type { LineDispatchLog, LocationInfo } from '../types';
 
@@ -59,7 +60,7 @@ export function LineDispatchModal({
 
   const handleShareClick = async () => {
     try {
-      const res = await fetch('/api/line/log-share', {
+      const res = await apiFetch('/api/line/log-share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,7 +85,7 @@ export function LineDispatchModal({
     setSendingApi(true);
     setApiFeedback(null);
     try {
-      const res = await fetch('/api/line/push', {
+      const res = await apiFetch('/api/line/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -9,9 +9,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "cf:typecheck": "tsc -p tsconfig.worker.json --noEmit",
+    "cf:d1:init": "wrangler d1 execute intelvault-db --remote --file=./migrations/0001_init.sql",
+    "cf:d1:seed": "wrangler d1 execute intelvault-db --remote --file=./migrations/0002_seed.sql",
+    "cf:dry-run": "vite build && wrangler deploy --dry-run",
+    "cf:deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/file-saver": "^2.0.7",
@@ -21,10 +27,12 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "file-saver": "^2.0.5",
+    "hono": "^5.0.3",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "wrangler": "^4.176.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

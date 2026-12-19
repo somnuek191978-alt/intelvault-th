@@ -539,6 +539,81 @@ function parseJsonSafe(rawText: string | undefined, fallback: unknown) {
   }
 }
 
+const EPHEMERAL_SESSION_KEY = crypto.randomBytes(32);
+
+function getSessionSecretKey(): Buffer {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return Buffer.from(configured, 'utf8');
+  }
+  return EPHEMERAL_SESSION_KEY;
+}
+
+function hashPasswordNode(password: string): string {
+  const salt = crypto.randomBytes(16).toString('base64url');
+  const derived = crypto.scryptSync(password, salt, 32).toString('base64url');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPasswordHashNode(password: string, stored: string): boolean {
+  const parts = stored.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const expected = Buffer.from(parts[2], 'base64url');
+  const actual = crypto.scryptSync(password, parts[1], expected.length);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+function verifyPlainSecretNode(input: string, configured: string): boolean {
+  const a = crypto.createHash('sha256').update(input).digest();
+  const b = crypto.createHash('sha256').update(configured).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function signSessionTokenNode(email: string): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({
+      role: 'admin',
+      email,
+      via: 'password',
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12,
+    })
+  ).toString('base64url');
+  const signingInput = `${header}.${payload}`;
+  const sig = crypto.createHmac('sha256', getSessionSecretKey()).update(signingInput).digest('base64url');
+  return `${signingInput}.${sig}`;
+}
+
+function verifySessionTokenNode(token: string): { role: 'admin'; email: string } | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const signingInput = `${parts[0]}.${parts[1]}`;
+    const expectedSig = crypto.createHmac('sha256', getSessionSecretKey()).update(signingInput).digest();
+    const providedSig = Buffer.from(parts[2], 'base64url');
+    if (expectedSig.length !== providedSig.length || !crypto.timingSafeEqual(expectedSig, providedSig)) {
+      return null;
+    }
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+      role?: string;
+      email?: string;
+      exp?: number;
+    };
+    if (payload.role !== 'admin' || typeof payload.exp !== 'number') return null;
+    if (payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return { role: 'admin', email: payload.email || 'admin' };
+  } catch {
+    return null;
+  }
+}
+
+function extractAdminSession(req: express.Request): { role: 'admin'; email: string } | null {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  return token ? verifySessionTokenNode(token) : null;
+}
+
 async function createApp() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
@@ -550,10 +625,106 @@ async function createApp() {
     next();
   });
 
-  // 1. Get entire vault + config status booleans
+  // 0. Public Auth & Session endpoints (2-role separation)
+  app.get('/api/auth/session', (req, res) => {
+    const session = extractAdminSession(req);
+    const vault = readVault() as Record<string, unknown>;
+    const adminAuth = (vault.adminAuth || {}) as { passwordHash?: string };
+    const envPassSet = Boolean(process.env.ADMIN_PASSWORD?.trim());
+    const needsSetup = !envPassSet && !adminAuth.passwordHash;
+    res.json({
+      authenticated: Boolean(session),
+      role: session ? 'admin' : 'public',
+      email: session?.email || null,
+      via: session ? 'password' : null,
+      needsSetup,
+      adminEmailHint: process.env.ADMIN_EMAIL?.trim() || 'somnuek191978@gmail.com',
+      turnstileSiteKey: process.env.VITE_TURNSTILE_SITE_KEY?.trim() || '',
+      cfAccessConfigured: Boolean(
+        process.env.CF_ACCESS_TEAM_DOMAIN?.trim() && process.env.CF_ACCESS_AUD?.trim()
+      ),
+      config: getConfigStatus(),
+    });
+  });
+
+  app.post('/api/auth/setup', (req, res) => {
+    if (process.env.ADMIN_PASSWORD?.trim()) {
+      res.status(403).json({ error: 'ระบบตั้งรหัสผ่าน Admin ผ่าน Secret แล้ว ไม่สามารถตั้งซ้ำได้' });
+      return;
+    }
+    const vault = readVault() as ReturnType<typeof createInitialVault> & {
+      adminAuth?: { passwordHash?: string; claimedAt?: string };
+    };
+    if (vault.adminAuth?.passwordHash) {
+      res.status(403).json({ error: 'บัญชี Admin ถูกตั้งรหัสผ่านไปแล้ว' });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) {
+      res.status(400).json({ error: 'กรุณาตั้งรหัสผ่าน Admin อย่างน้อย 8 ตัวอักษร' });
+      return;
+    }
+    vault.adminAuth = {
+      passwordHash: hashPasswordNode(password),
+      claimedAt: nowIso(),
+    };
+    writeVault(vault);
+    const email = process.env.ADMIN_EMAIL?.trim() || 'somnuek191978@gmail.com';
+    const token = signSessionTokenNode(email);
+    res.status(201).json({ ok: true, token, role: 'admin', email });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!password) {
+      res.status(400).json({ error: 'กรุณากรอกรหัสผ่าน Admin' });
+      return;
+    }
+    const envPass = process.env.ADMIN_PASSWORD?.trim();
+    let valid = false;
+    if (envPass) {
+      valid = verifyPlainSecretNode(password, envPass);
+    } else {
+      const vault = readVault() as { adminAuth?: { passwordHash?: string } };
+      if (!vault.adminAuth?.passwordHash) {
+        res.status(409).json({ error: 'ยังไม่ได้ตั้งรหัสผ่าน Admin กรุณาตั้งค่าครั้งแรกก่อน' });
+        return;
+      }
+      valid = verifyPasswordHashNode(password, vault.adminAuth.passwordHash);
+    }
+    if (!valid) {
+      res.status(401).json({ error: 'รหัสผ่าน Admin ไม่ถูกต้อง' });
+      return;
+    }
+    const email = process.env.ADMIN_EMAIL?.trim() || 'somnuek191978@gmail.com';
+    const token = signSessionTokenNode(email);
+    res.json({ ok: true, token, role: 'admin', email });
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Require Admin auth on all /api/* routes except public tip-off & auth endpoints
+  app.use('/api', (req, res, next) => {
+    const p = req.path;
+    if (p.startsWith('/auth/') || p === '/tips' || p === '/tips/track') {
+      next();
+      return;
+    }
+    const session = extractAdminSession(req);
+    if (!session) {
+      res.status(401).json({ error: 'ต้องเข้าสู่ระบบผู้ดูแลระบบ (Admin) ก่อนเข้าถึงข้อมูลนี้' });
+      return;
+    }
+    next();
+  });
+
+  // 1. Get entire vault + config status booleans (exclude adminAuth hash from response)
   app.get('/api/vault', (_req, res) => {
-    const vault = readVault();
-    res.json({ ...vault, config: getConfigStatus() });
+    const vault = readVault() as Record<string, unknown>;
+    const { adminAuth: _omit, ...safeVault } = vault;
+    res.json({ ...safeVault, config: getConfigStatus() });
   });
 
   // 2. Submit anonymous tip (zero IP/UA logging)
@@ -648,7 +819,7 @@ async function createApp() {
     if (appendMessage) {
       const followUp = {
         id: genId('fu'),
-        sender: req.body?.sender === 'investigator' ? 'investigator' : 'informant',
+        sender: 'informant',
         message: appendMessage,
         createdAt: nowIso(),
       };
@@ -1342,9 +1513,10 @@ ${formatVehiclesForPrompt(c.vehicles)}
 
   // 12. Direct Google Drive REST API v3 Sync (uses caller's short-lived Bearer token, never persisted)
   app.post('/api/drive/sync', async (req, res) => {
-    const authHeader = req.headers.authorization;
+    const rawHeader = req.headers['x-drive-access-token'];
+    const authHeader = typeof rawHeader === 'string' ? rawHeader : '';
     if (!authHeader || !authHeader.startsWith('Bearer ') || authHeader.length < 20) {
-      res.status(401).json({ error: 'กรุณาระบุ Google Drive OAuth Access Token ในรูปแบบ Bearer header' });
+      res.status(401).json({ error: 'กรุณาระบุ Google Drive OAuth Access Token ใน X-Drive-Access-Token header' });
       return;
     }
 
