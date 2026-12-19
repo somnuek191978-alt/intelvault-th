@@ -35,6 +35,41 @@ import {
 } from '../types';
 import { GoogleMapCanvas } from './GoogleMapCanvas';
 
+const PRIORITY_CATEGORY_META: Partial<
+  Record<OffenseCategory, { label: string; sub: string; placeholder: string }>
+> = {
+  narcotics: {
+    label: 'ยาเสพติด',
+    sub: 'จำหน่าย ครอบครอง แหล่งพักยา',
+    placeholder: 'เช่น พบจุดนัดรับส่งยาเสพติดในซอยเปลี่ยวช่วงกลางคืน',
+  },
+  theft: {
+    label: 'โจรกรรมทรัพย์สิน / ลักทรัพย์',
+    sub: 'ลักทรัพย์ ชิงทรัพย์ ปล้น รับซื้อของโจร',
+    placeholder: 'เช่น พบกลุ่มบุคคลลักลอบงัดแงะขโมยรถจักรยานยนต์',
+  },
+  gambling: {
+    label: 'การพนัน (บ่อนผิดกฎหมาย)',
+    sub: 'บ่อนพนัน เจ้ามือ เว็บพนันออนไลน์',
+    placeholder: 'เช่น พบการลักลอบเปิดบ่อนพนันผิดกฎหมายในพื้นที่',
+  },
+  firearms: {
+    label: 'อาวุธปืน',
+    sub: 'พกพา ซื้อขาย ผลิต หรือครอบครองผิดกฎหมาย',
+    placeholder: 'เช่น พบบุคคลพกพาหรือลักลอบซื้อขายอาวุธปืนผิดกฎหมาย',
+  },
+  trafficking: {
+    label: 'ค้ามนุษย์ (ค้าประเวณี / บังคับแรงงาน)',
+    sub: 'แสวงหาประโยชน์ บังคับใช้แรงงาน ค้าประเวณี',
+    placeholder: 'เช่น พบการบังคับใช้แรงงานหรือลักลอบค้าประเวณีต้องสงสัย',
+  },
+  child_abuse: {
+    label: 'ทารุณกรรมเด็ก',
+    sub: 'ทำร้ายร่างกาย ล่วงละเมิด ทอดทิ้ง หรือกักขังเด็ก',
+    placeholder: 'เช่น พบเหตุสงสัยการทำร้ายหรือทารุณกรรมเด็กในพื้นที่',
+  },
+};
+
 interface TipOffViewProps {
   turnstileSiteKey?: string;
   onTipCreated: (record: CaseRecord) => void;
@@ -127,8 +162,8 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
   const [suspects, setSuspects] = useState<SuspectInfo[]>([]);
   const [vehicles, setVehicles] = useState<VehicleInfo[]>([]);
   const [location, setLocation] = useState<LocationInfo | null>({
-    lat: 13.7367,
-    lng: 100.5232,
+    lat: 14.4892,
+    lng: 105.0008,
     address: '',
     landmark: '',
   });
@@ -450,15 +485,10 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                 <p className="mb-1.5 text-xs font-medium text-[#334155]">
                   ประเภทคดีลำดับสำคัญ (เลือกด่วน)
                 </p>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {PRIORITY_CATEGORIES.map((catKey, idx) => {
                     const active = category === catKey;
-                    const label =
-                      catKey === 'narcotics' ? 'ยาเสพติด' : 'โจรกรรมทรัพย์สิน / ลักทรัพย์';
-                    const sub =
-                      catKey === 'narcotics'
-                        ? 'จำหน่าย ครอบครอง แหล่งพักยา'
-                        : 'ลักทรัพย์ ชิงทรัพย์ ปล้น รับซื้อของโจร';
+                    const meta = PRIORITY_CATEGORY_META[catKey];
                     return (
                       <button
                         key={catKey}
@@ -470,11 +500,15 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                             : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
                         }`}
                       >
-                        <p className="text-xs font-semibold">
+                        <p className="text-xs font-semibold leading-snug">
                           <span className="font-mono text-[#1E3A8A] tabular-nums">{idx + 1}.</span>{' '}
-                          {label}
+                          {meta?.label || CATEGORY_LABELS[catKey]}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[#64748B]">{sub}</p>
+                        {meta?.sub && (
+                          <p className="mt-0.5 text-[11px] leading-snug text-[#64748B]">
+                            {meta.sub}
+                          </p>
+                        )}
                       </button>
                     );
                   })}
@@ -491,11 +525,8 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
-                    category === 'narcotics'
-                      ? 'เช่น พบจุดนัดรับส่งยาเสพติดในซอยเปลี่ยวช่วงกลางคืน'
-                      : category === 'theft'
-                        ? 'เช่น พบกลุ่มบุคคลลักลอบงัดแงะขโมยรถจักรยานยนต์'
-                        : 'เช่น พบพฤติการณ์ต้องสงสัยในพื้นที่'
+                    PRIORITY_CATEGORY_META[category]?.placeholder ||
+                    'เช่น พบพฤติการณ์ต้องสงสัยในพื้นที่'
                   }
                   className="w-full rounded-lg border border-[#CBD5E1] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#1E3A8A] focus:outline-none"
                 />
@@ -905,7 +936,7 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                     onChange={(e) =>
                       setLocation((prev) => ({
                         lat: Number(e.target.value),
-                        lng: prev?.lng ?? 100.5232,
+                        lng: prev?.lng ?? 105.0008,
                         address: prev?.address ?? '',
                         landmark: prev?.landmark ?? '',
                       }))
@@ -923,7 +954,7 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                     value={location?.lng ?? ''}
                     onChange={(e) =>
                       setLocation((prev) => ({
-                        lat: prev?.lat ?? 13.7367,
+                        lat: prev?.lat ?? 14.4892,
                         lng: Number(e.target.value),
                         address: prev?.address ?? '',
                         landmark: prev?.landmark ?? '',
@@ -943,13 +974,13 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                   value={location?.address ?? ''}
                   onChange={(e) =>
                     setLocation((prev) => ({
-                      lat: prev?.lat ?? 13.7367,
-                      lng: prev?.lng ?? 100.5232,
+                      lat: prev?.lat ?? 14.4892,
+                      lng: prev?.lng ?? 105.0008,
                       address: e.target.value,
                       landmark: prev?.landmark ?? '',
                     }))
                   }
-                  placeholder="เช่น ถนนสุขุมวิท ซอย ... เขต/อำเภอ จังหวัด"
+                  placeholder="เช่น ตำบลสีวิเชียร / ตำบลโดมประดิษฐ์ อำเภอน้ำยืน จังหวัดอุบลราชธานี"
                   className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-xs focus:border-[#1E3A8A] focus:outline-none"
                 />
               </div>
@@ -963,8 +994,8 @@ export function TipOffView({ turnstileSiteKey, onTipCreated, onShareLine }: TipO
                   value={location?.landmark ?? ''}
                   onChange={(e) =>
                     setLocation((prev) => ({
-                      lat: prev?.lat ?? 13.7367,
-                      lng: prev?.lng ?? 100.5232,
+                      lat: prev?.lat ?? 14.4892,
+                      lng: prev?.lng ?? 105.0008,
                       address: prev?.address ?? '',
                       landmark: e.target.value,
                     }))

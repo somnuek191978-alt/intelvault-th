@@ -34,11 +34,13 @@ const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const ALLOWED_CATEGORIES = new Set([
   'narcotics',
   'theft',
+  'gambling',
+  'firearms',
+  'trafficking',
+  'child_abuse',
   'fraud',
   'laundering',
-  'gambling',
   'corruption',
-  'trafficking',
   'contraband',
   'other',
 ]);

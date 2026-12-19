@@ -14,7 +14,7 @@ import { buildGoogleMapsUrl } from '../lib/lineUtils';
 import type { CaseRecord, LocationInfo, RiskLevel } from '../types';
 import { CATEGORY_LABELS, RISK_LABELS } from '../types';
 
-const DEFAULT_CENTER = { lat: 13.7367, lng: 100.5232 }; // Bangkok metro
+const DEFAULT_CENTER = { lat: 14.4892, lng: 105.0008 }; // อำเภอน้ำยืน จังหวัดอุบลราชธานี
 const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
 
 interface PlaceLike {
@@ -369,12 +369,7 @@ export function GoogleMapCanvas({
   const initialCenter =
     pickedLocation
       ? { lat: pickedLocation.lat, lng: pickedLocation.lng }
-      : cases.find((c) => c.location)?.location
-        ? {
-            lat: cases.find((c) => c.location)!.location!.lat,
-            lng: cases.find((c) => c.location)!.location!.lng,
-          }
-        : DEFAULT_CENTER;
+      : DEFAULT_CENTER;
 
   return (
     <APIProvider apiKey={MAPS_API_KEY} language="th" region="TH" libraries={['marker', 'places']}>
@@ -419,7 +414,7 @@ export function GoogleMapCanvas({
         <div className={`relative w-full ${heightClass}`}>
           <GoogleMap
             mapId="DEMO_MAP_ID"
-            defaultZoom={mode === 'picker' ? 14 : 11}
+            defaultZoom={mode === 'picker' ? 13 : 12}
             defaultCenter={initialCenter}
             mapTypeId={mapTypeId}
             gestureHandling="greedy"

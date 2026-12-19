@@ -740,11 +740,13 @@ async function createApp() {
     const allowedCategories = new Set([
       'narcotics',
       'theft',
+      'gambling',
+      'firearms',
+      'trafficking',
+      'child_abuse',
       'fraud',
       'laundering',
-      'gambling',
       'corruption',
-      'trafficking',
       'contraband',
       'other',
     ]);

@@ -1,11 +1,13 @@
 export type OffenseCategory =
   | 'narcotics'
   | 'theft'
+  | 'gambling'
+  | 'firearms'
+  | 'trafficking'
+  | 'child_abuse'
   | 'fraud'
   | 'laundering'
-  | 'gambling'
   | 'corruption'
-  | 'trafficking'
   | 'contraband'
   | 'other';
 
@@ -172,16 +174,25 @@ export interface VaultData {
 export const CATEGORY_LABELS: Record<OffenseCategory, string> = {
   narcotics: 'ยาเสพติด (ลำดับสำคัญ)',
   theft: 'โจรกรรมทรัพย์สิน / ลักทรัพย์ (ลำดับสำคัญ)',
+  gambling: 'การพนัน (บ่อนผิดกฎหมาย) (ลำดับสำคัญ)',
+  firearms: 'อาวุธปืน (ลำดับสำคัญ)',
+  trafficking: 'ค้ามนุษย์ (ค้าประเวณี / บังคับแรงงาน) (ลำดับสำคัญ)',
+  child_abuse: 'ทารุณกรรมเด็ก (ลำดับสำคัญ)',
   fraud: 'ฉ้อโกงและอาชญากรรมไซเบอร์',
   laundering: 'ฟอกเงินและบัญชีม้า',
-  gambling: 'การพนันผิดกฎหมาย',
   corruption: 'ทุจริตและประพฤติมิชอบ',
-  trafficking: 'ค้ามนุษย์',
   contraband: 'สินค้าหนีภาษีและสารเคมีอันตราย',
   other: 'ความผิดกฎหมายอื่น ๆ',
 };
 
-export const PRIORITY_CATEGORIES: OffenseCategory[] = ['narcotics', 'theft'];
+export const PRIORITY_CATEGORIES: OffenseCategory[] = [
+  'narcotics',
+  'theft',
+  'gambling',
+  'firearms',
+  'trafficking',
+  'child_abuse',
+];
 
 export const VEHICLE_TYPE_OPTIONS = [
   'รถจักรยานยนต์',

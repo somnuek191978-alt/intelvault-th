@@ -1,7 +1,7 @@
 import { ArrowRight, FileText, MapPin, Network, Share2, ShieldAlert } from 'lucide-react';
 import { formatThaiDate, formatThaiDateTime } from '../lib/formatUtils';
-import type { CaseRecord, LineDispatchLog, NetworkNode } from '../types';
-import { CATEGORY_LABELS, RISK_LABELS, STATUS_LABELS } from '../types';
+import type { CaseRecord, LineDispatchLog, NetworkNode, OffenseCategory } from '../types';
+import { CATEGORY_LABELS, PRIORITY_CATEGORIES, RISK_LABELS, STATUS_LABELS } from '../types';
 import type { NavTab } from './Sidebar';
 
 interface OverviewViewProps {
@@ -25,18 +25,22 @@ export function OverviewView({
 }: OverviewViewProps) {
   const highRiskCount = cases.filter((c) => c.riskLevel === 'high').length;
   const pinnedCount = cases.filter((c) => c.location !== null).length;
-  const priorityCount = cases.filter((c) => c.category === 'narcotics' || c.category === 'theft').length;
+  const prioritySet = new Set<OffenseCategory>(PRIORITY_CATEGORIES);
+  const priorityCount = cases.filter((c) => prioritySet.has(c.category)).length;
 
-  const categoryCounts: Record<string, number> = {
-    narcotics: 0,
-    theft: 0,
-  };
+  const categoryCounts: Record<string, number> = {};
+  for (const cat of PRIORITY_CATEGORIES) {
+    categoryCounts[cat] = 0;
+  }
   for (const c of cases) {
     categoryCounts[c.category] = (categoryCounts[c.category] || 0) + 1;
   }
   const sortedCategories = Object.entries(categoryCounts).sort((a, b) => {
-    const rank = (k: string) => (k === 'narcotics' ? 0 : k === 'theft' ? 1 : 2);
-    if (rank(a[0]) !== rank(b[0])) return rank(a[0]) - rank(b[0]);
+    const idxA = PRIORITY_CATEGORIES.indexOf(a[0] as OffenseCategory);
+    const idxB = PRIORITY_CATEGORIES.indexOf(b[0] as OffenseCategory);
+    const rankA = idxA === -1 ? PRIORITY_CATEGORIES.length : idxA;
+    const rankB = idxB === -1 ? PRIORITY_CATEGORIES.length : idxB;
+    if (rankA !== rankB) return rankA - rankB;
     return b[1] - a[1];
   });
 
@@ -48,7 +52,7 @@ export function OverviewView({
       <div className="flex flex-col justify-between gap-4 border-b border-[#E2E8F0] pb-6 md:flex-row md:items-end">
         <div>
           <p className="text-xs font-medium text-[#64748B]">
-            ศูนย์รับแจ้งเบาะแสยาเสพติด โจรกรรมทรัพย์สิน และอาชญากรรมทุกประเภท
+            ศูนย์รับแจ้งเบาะแสยาเสพติด โจรกรรม การพนัน อาวุธปืน ค้ามนุษย์ ทารุณกรรมเด็ก และอาชญากรรมทุกประเภท
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] md:text-3xl">
             ภาพรวมสถานการณ์และแฟ้มเบาะแส
@@ -82,7 +86,7 @@ export function OverviewView({
             {cases.length}
           </p>
           <p className="mt-1 text-xs text-[#64748B]">
-            ยาเสพติด/โจรกรรม <span className="font-mono tabular-nums">{priorityCount}</span> คดี
+            คดีลำดับสำคัญ <span className="font-mono tabular-nums">{priorityCount}</span> คดี
           </p>
         </div>
         <div className="p-5">

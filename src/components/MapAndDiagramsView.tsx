@@ -4,6 +4,7 @@ import { buildGoogleMapsUrl } from '../lib/lineUtils';
 import type { CaseRecord } from '../types';
 import { CATEGORY_LABELS, RISK_LABELS, STATUS_LABELS } from '../types';
 import { GoogleMapCanvas } from './GoogleMapCanvas';
+import { SecureEvidenceImage } from './SecureEvidenceImage';
 
 interface MapAndDiagramsViewProps {
   cases: CaseRecord[];
@@ -212,10 +213,9 @@ export function MapAndDiagramsView({
                 }
                 className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-left transition-colors hover:border-[#1E3A8A]"
               >
-                <img
+                <SecureEvidenceImage
                   src={item.url}
                   alt={item.caption}
-                  referrerPolicy="no-referrer"
                   className="aspect-[4/3] w-full object-cover"
                 />
                 <div className="p-3">
@@ -256,7 +256,7 @@ export function MapAndDiagramsView({
                 ปิด
               </button>
             </div>
-            <img
+            <SecureEvidenceImage
               src={previewDiagram.url}
               alt={previewDiagram.caption}
               className="max-h-[78vh] w-full object-contain bg-[#F8FAFC] p-2"
